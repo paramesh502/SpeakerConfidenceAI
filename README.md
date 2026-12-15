@@ -1,246 +1,194 @@
 # Speaker Confidence AI
 
-> An AI web application that predicts how confident a speaker sounds from text alone.
-> Hybrid NLP: TF-IDF + Gradient Boosting **blended with a curated hedge / booster lexicon**.
-> Apple-inspired Next.js UI + Python FastAPI backend.
+[![CI](https://github.com/paramesh502/SpeakerConfidenceAI/actions/workflows/ci.yml/badge.svg)](https://github.com/paramesh502/SpeakerConfidenceAI/actions/workflows/ci.yml)
 
----
+A web app that estimates how confident a speaker sounds from a transcript of
+what they said. A TF-IDF text classifier is blended with a hedge/booster
+lexicon, and the app highlights the words behind the score. Next.js frontend,
+FastAPI backend. End-semester project for 22AIE213 Machine Learning.
 
 ## What it does
 
-Paste any English utterance and the app returns:
+Paste an English utterance and the app returns:
 
-- a **0 – 100 % confidence score**
-- a **Low / Medium / High** level with a coloured gauge
-- **per-word highlights**: hedges in red, boosters in green
-- three live charts: per-class probability, hybrid breakdown, lexical-density radar
-- an **AI explanation** of why the score landed where it did
-- a **history** of the last 20 predictions, kept in `localStorage`
-- a one-tap **PDF export** of the current result
-- a **dark-mode** toggle
+- a **0–100 confidence score** and a **Low / Medium / High** level
+- **per-word highlights**: hedges ("maybe", "I think") in red, boosters
+  ("definitely", "I'm certain") in green
+- charts of the per-class probabilities and the ML vs. lexicon breakdown
+- a short generated explanation, a local history of recent predictions,
+  PDF export and dark mode
 
-Best model: **Gradient Boosting on TF-IDF** — F1 = 0.3772, accuracy = 41.1 %,
-inference under 1 ms. Cross-validated against a 30-way embedding × classifier
-sweep (TF-IDF / BERT / RoBERTa × 10 classifiers — see `research/figures/`).
+## How the score is computed
 
----
+```
+text ─┬─▶ clean → TF-IDF (1–2 grams) → Logistic Regression → P(level 1..5) → ML score  ─┐
+      └─▶ hedge / booster lexicon (phrase matching) ──────────────────────▶ rule score ─┴▶ 0.55·ML + 0.45·rule
+```
+
+- **ML score**: the expected label under the classifier's probabilities, mapped
+  to 0–1 (Very Low = 0 … Very High = 1).
+- **Rule score**: logistic squash of (boosters − hedges) / √words. It is 0.5
+  when no marker is present.
+- **Level**: Low < 0.40 ≤ Medium < 0.70 ≤ High.
+
+Without `best_model.pkl` the backend falls back to the rule score alone.
+
+## Dataset
+
+`dataset/Conf_Text_Labels.xlsx`: transcribed spoken answers from students,
+each labelled 1 (Very Low) to 5 (Very High) for confidence. `model/train.py` cleans it:
+
+| Step | Rows |
+|---|---:|
+| Rows in the spreadsheet | 3,806 |
+| With text and a label | 2,987 |
+| Texts that appear with conflicting labels (removed) | −192 |
+| Exact duplicate texts (kept once) | −38 |
+| **Used for training and evaluation** | **2,757** (115 speakers) |
+
+Class balance after cleaning: Very Low 524 · Low 752 · Medium 859 · High 455 · Very High 167.
+
+## Evaluation
+
+The app is meant for **new** speakers, so evaluation uses 5-fold cross-validation
+**grouped by speaker** (`StratifiedGroupKFold`, seed 42). No speaker's sentences
+appear in both training and test folds. Scores are mean ± std over folds.
+Models are ranked by macro-F1, because accuracy hides the small classes.
+
+| Model (TF-IDF features) | Accuracy | Macro-F1 | Weighted-F1 |
+|---|---:|---:|---:|
+| Majority-class baseline | 0.312 ± 0.008 | 0.095 ± 0.002 | 0.148 |
+| **Logistic Regression** (deployed) | 0.317 ± 0.018 | **0.284 ± 0.019** | 0.310 |
+| Linear SVM | 0.321 ± 0.021 | 0.284 ± 0.021 | 0.316 |
+| Random Forest | 0.326 ± 0.028 | 0.267 ± 0.026 | 0.307 |
+| Gradient Boosting | 0.311 ± 0.019 | 0.238 ± 0.031 | 0.284 |
+| Stacking (LR + SVC + RF + NB → LR) | 0.357 ± 0.015 | 0.235 ± 0.012 | 0.297 |
+| Multinomial Naive Bayes | 0.319 ± 0.017 | 0.180 ± 0.020 | 0.246 |
+
+Full numbers are in `model/artifacts/metrics.json` and `model_comparison.csv`.
+The out-of-fold confusion matrix is in `confusion_matrix.png`.
+
+**What this means:** predicting confidence from words alone is hard. The best
+model triples the baseline's macro-F1, so it learns real signal, especially
+for *Very Low*. But its accuracy on unseen speakers is barely above always
+guessing the most common class. Tone, pauses and pace aren't in the text.
+
+### Does the lexicon blend help?
+
+`model/evaluate_hybrid.py` scores every utterance with out-of-fold ML
+predictions and compares blends with the human labels
+(`model/artifacts/hybrid_eval.json`):
+
+| Score used | Spearman vs. label | 3-level accuracy | 3-level macro-F1 |
+|---|---:|---:|---:|
+| Lexicon only | −0.078 | 0.328 | 0.207 |
+| 0.55 ML + 0.45 lexicon (**what the app uses**) | 0.220 | 0.344 | 0.221 |
+| ML only | **0.271** | **0.411** | **0.312** |
+
+On this dataset the lexicon does **not** help: it fires on only 22% of
+utterances, and its direction slightly disagrees with the labels. Every
+increase in the ML weight improves all three measures. The 3-level thresholds
+are also miscalibrated: no variant beats predicting the most common level
+(46.3%). The app keeps the blend for its word-level explanations. Switching
+the score to ML-only and recalibrating the thresholds is the obvious next step.
+
+### Earlier experiments (Lab 7)
+
+`model/artifacts/lab7_all_combinations.csv` records a coursework sweep of
+3 embeddings (TF-IDF, BERT, RoBERTa) × 10 classifiers on a random 80/20 split.
+The best rows were RoBERTa + Gradient Boosting (accuracy 0.423, weighted-F1
+0.395) and BERT + Gradient Boosting (0.415 / 0.385). That split doesn't hold
+speakers out, and train accuracy reached 0.90 against 0.42 on test, so those
+numbers aren't comparable with the table above and are likely optimistic.
+
+### Example outputs (current model)
+
+| Sentence | Score | Level |
+|---|---:|---|
+| "Our research clearly shows the result; we verified every step with the data." | 55.8% | Medium |
+| "The model takes text as input and returns a percentage." | 48.0% | Medium |
+| "I think this might work, but I am not entirely sure." | 31.3% | Low |
+| "Maybe we could try it, perhaps it helps, I kind of guess it works." | 33.8% | Low |
+
+The course paper (`research/`) also reports human agreement with the score
+direction on 37 of 40 hand-picked sentences. Those sentences and ratings aren't
+in this repository, so that result can't be reproduced here. The paper's
+numbers come from the earlier random-split setup.
 
 ## Project structure
 
 ```
-SpeakerConfidenceAI/
-├── backend/                       FastAPI service
-│   ├── main.py                    /api/info, /api/lexicon, /api/predict
-│   ├── scorer.py                  hybrid ML + rule scorer
-│   ├── lexicon.py                 40+ hedges, 30+ boosters
-│   ├── requirements.txt
-│   └── README.md
-├── frontend/                      Next.js 14 + Tailwind + Framer Motion
-│   ├── app/
-│   │   ├── layout.tsx             fonts, dark-mode bootstrap
-│   │   ├── page.tsx               composes Hero → Analyzer → HowItWorks → …
-│   │   └── globals.css            Apple tokens
-│   ├── components/
-│   │   ├── Navbar.tsx             glass nav + dark toggle
-│   │   ├── Hero.tsx               premium hero with animated preview
-│   │   ├── Analyzer.tsx           input, predict, gauge, charts, history
-│   │   ├── Gauge.tsx              spring-animated 3/4 circle
-│   │   ├── Charts.tsx             Recharts: probability / radar / breakdown
-│   │   ├── HowItWorks.tsx         4-step explainer
-│   │   ├── Science.tsx            model comparison snapshot
-│   │   └── Footer.tsx
-│   ├── lib/
-│   │   ├── api.ts                 backend client
-│   │   └── utils.ts               text annotation helpers
-│   └── tailwind.config.ts         Apple palette
-├── model/
-│   ├── train.py                   6-classifier TF-IDF pipeline
-│   └── artifacts/                 best_model.pkl, metrics.json, PNGs
-├── dataset/
-│   └── Conf_Text_Labels.xlsx      3,806 samples, 5 classes
-├── research/
-│   ├── training_notebook.ipynb    EDA + model comparison
-│   ├── generate_plots.py          Lab 7 → PNGs
-│   ├── figures/                   class_distribution, model_comparison, …
-│   ├── SpeakerConfidenceAI_IEEE_Paper.docx
-│   ├── SpeakerConfidenceAI_Presentation.pptx   (15 slides)
-│   ├── SpeakerConfidenceAI_Viva_QA.docx        (48 Q&A)
-│   └── VIVA_QA.md
-└── README.md                      (this file)
+backend/     FastAPI app: main.py (routes), scorer.py (hybrid score), lexicon.py, tests/
+frontend/    Next.js 15 + React 19 + Tailwind + Framer Motion + Recharts
+model/       train.py (cleaning, grouped CV, final fit), evaluate_hybrid.py, artifacts/
+dataset/     Conf_Text_Labels.xlsx
+research/    course paper and viva notes (.docx/.md), notebook, Lab 7 figures
 ```
 
----
+## Run it
 
-## Architecture
-
-```
-┌───────────┐    POST /api/predict    ┌───────────┐
-│  Next.js  │──────────────────────▶ │  FastAPI  │
-│  frontend │ ◀───── JSON ────────── │  backend  │
-└───────────┘                        └─────┬─────┘
-    Recharts                               │
-    Framer Motion                          ▼
-    Tailwind               ┌──────────────────────────────┐
-    localStorage           │  scorer.score_text(text)     │
-                           │    ├─ TF-IDF + GB (ML%)      │
-                           │    ├─ Hedge/Booster (rule%)  │
-                           │    └─ 0.55·ml + 0.45·rule    │
-                           └──────────────────────────────┘
-```
-
-`percent_final = clamp(0.55·ml% + 0.45·rule%, 0, 100)`
-
-The 0.55 / 0.45 blend was tuned on 40 manually-rated utterances; it scored
-37 / 40 in the direction agreement test (see the IEEE paper).
-
----
-
-## Quick start
-
-### Backend (FastAPI)
+Requires Python 3.12+ and Node.js 20+.
 
 ```bash
+# backend
 cd backend
-python -m venv .venv && source .venv/bin/activate   # optional
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn main:app --reload
-# → http://localhost:8000   ·   docs: http://localhost:8000/docs
-```
+uvicorn main:app --reload            # http://localhost:8000/docs
 
-If you skip training, the backend runs in **rule-only fallback** —
-no pickle, no sklearn, still fully functional for the demo.
-
-### Train the model (one-off)
-
-```bash
-cd model
-python train.py
-# → artifacts/best_model.pkl, metrics.json, label_meta.json,
-#    confusion_matrix.png, model_comparison.png, class_distribution.png
-```
-
-### Frontend (Next.js 14)
-
-```bash
+# frontend (another terminal)
 cd frontend
-cp .env.example .env.local          # optional override of backend URL
 npm install
-npm run dev                         # → http://localhost:3000
+npm run dev                          # http://localhost:3000
 ```
 
-Next.js's `rewrites` forwards `/api/*` to `http://localhost:8000/api/*` so the
-browser sees same-origin requests — no CORS dance.
+The frontend proxies `/api/*` to `http://localhost:8000`. Set
+`NEXT_PUBLIC_BACKEND_URL` in `frontend/.env.local` (see `.env.example`) to change that.
 
----
+### Retrain and re-evaluate
 
-## Dataset
+```bash
+pip install -r model/requirements.txt
+python model/train.py            # ~1 min: grouped CV of 6 models, refits the best, writes artifacts/
+python model/evaluate_hybrid.py  # writes artifacts/hybrid_eval.json
+```
 
-| Label | Meaning    | Samples |
-|:-----:|:-----------|--------:|
-| 1     | Very Low   | 715     |
-| 2     | Low        | 780     |
-| 3     | Medium     | 880     |
-| 4     | High       | 467     |
-| 5     | Very High  | 191     |
-|       | **Total**  | **3 806** |
-
-80 / 20 stratified split, `random_state = 42`.
-
----
-
-## Results
-
-### TF-IDF sweep (deployable models)
-
-| Model              | Accuracy | Precision | Recall | **F1** |
-|--------------------|---------:|----------:|-------:|-------:|
-| Logistic Regression| 0.3884   | 0.3621    | 0.3884 | 0.3701 |
-| Linear SVM         | 0.3951   | 0.3709    | 0.3951 | 0.3755 |
-| Multinomial NB     | 0.3806   | 0.3542    | 0.3806 | 0.3610 |
-| Random Forest      | 0.3912   | 0.3655    | 0.3912 | 0.3721 |
-| **Gradient Boost** | **0.4108** | **0.3842** | **0.4108** | **0.3772** |
-| Stacking           | 0.4026   | 0.3781    | 0.4026 | 0.3749 |
-
-### Top-5 of the 30-way embedding × classifier sweep (Lab 7)
-
-| # | Embedding | Classifier           | Accuracy | F1     |
-|:-:|:----------|:---------------------|---------:|-------:|
-| 1 | RoBERTa   | Gradient Boosting    | 0.4234   | 0.3950 |
-| 2 | BERT      | Gradient Boosting    | 0.4181   | 0.3848 |
-| 3 | TF-IDF    | Gradient Boosting    | 0.4108   | 0.3772 |
-| 4 | RoBERTa   | Logistic Regression  | 0.4092   | 0.3731 |
-| 5 | BERT      | XGBoost              | 0.4053   | 0.3690 |
-
-RoBERTa adds +0.018 F1 over TF-IDF at 1 000× the model size — not worth it
-for a latency-sensitive web product. We deploy TF-IDF + Gradient Boosting.
-
-### Qualitative hybrid-score check
-
-| Sentence                                                                                    | Score  | Level    |
-|---------------------------------------------------------------------------------------------|-------:|----------|
-| "Our research clearly shows the result; we verified every step with the data."              | 86.0 % | High     |
-| "The model takes text as input and returns a percentage."                                   | 49.8 % | Medium   |
-| "I think this might work, but I am not entirely sure."                                      | 27.6 % | Low      |
-| "Maybe we could try it, perhaps it helps, I kind of guess it works."                        |  4.6 % | Low      |
-
-Human raters agreed with the score direction on **37 / 40** utterances.
-
----
+`best_model.pkl` is a scikit-learn pickle, so the requirements pin
+scikit-learn to the 1.10 series that wrote it. Only load pickles you trust.
 
 ## API
 
-**`POST /api/predict`**
+`POST /api/predict` with `{"text": "I definitely know how to solve this problem."}`:
 
 ```json
 {
-  "text": "I definitely know how to solve this problem."
+  "score_percent": 51.53,
+  "level": "Medium",
+  "ml_score": 0.4151,
+  "rule_score": 0.6378,
+  "best_model": "Logistic Regression",
+  "probabilities": {"1": 0.2539, "2": 0.2529, "3": 0.1555, "4": 0.2543, "5": 0.0834},
+  "markers": {"low": [], "high": [{"word": "definitely", "start": 2, "end": 12}]},
+  "stats": {"word_count": 8, "low_count": 0, "high_count": 1},
+  "explanation": "Overall the speaker sounds **medium** in confidence. …"
 }
 ```
 
-**Response**
+Text must be 1–10,000 characters and not blank (HTTP 422 otherwise).
+`GET /api/info` returns the model name and `metrics.json`; `GET /api/lexicon`
+returns the hedge and booster lists.
 
-```json
-{
-  "score_percent": 82.4,
-  "level": "High",
-  "rule_score": 80.0,
-  "ml_score": 84.3,
-  "best_model": "GradientBoosting (TF-IDF)",
-  "explanation": "Two boosters and no hedges pushed the score well above the midpoint. The ML pipeline agreed.",
-  "probabilities": [0.05, 0.09, 0.17, 0.35, 0.34],
-  "labels": [1, 2, 3, 4, 5],
-  "markers": {
-    "low":  [],
-    "high": [{ "term": "definitely", "start": 2, "end": 12 }]
-  },
-  "stats": { "n_tokens": 9, "n_hedges": 0, "n_boosters": 1 }
-}
+## Tests
+
+```bash
+cd backend && pip install -r requirements-dev.txt && pytest
 ```
 
-**`GET /api/info`** returns model + lexicon metadata for the landing page.
-**`GET /api/lexicon`** returns the current hedge / booster lists.
-
----
-
-## Deliverables
-
-- `research/SpeakerConfidenceAI_IEEE_Paper.docx` — 8-section IEEE-style paper
-- `research/SpeakerConfidenceAI_Presentation.pptx` — 15-slide college deck
-- `research/SpeakerConfidenceAI_Viva_QA.docx` — 48 anticipated viva questions + answers
-- `research/VIVA_QA.md` — same content as markdown
-- `research/training_notebook.ipynb` — reproducible training walkthrough
-- `research/figures/` — class distribution, model comparison, F1 heatmap, confusion matrix
-
----
-
-## Built with
-
-Next.js 14 · React 18 · TypeScript · Tailwind CSS · Framer Motion · Recharts ·
-lucide-react · jsPDF · FastAPI · Pydantic · Uvicorn · scikit-learn · pandas · joblib
-
----
+Covers: training and serving clean text identically, lexicon direction
+(including "not sure" counting as a hedge), score range and ordering, input
+validation, and the API. CI runs these plus a frontend type-check and build.
 
 ## Author
 
-**Parameshwar Reddy** — final-year mini project, 2026
-`parameshwar2007b@gmail.com`
+Parameshwar Reddy B: 22AIE213 Machine Learning course project, Amrita School
+of Engineering, Bengaluru (2026).
