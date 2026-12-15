@@ -1,0 +1,5 @@
+-r requirements.txt
+# Tests also import model/train.py to check train/serve preprocessing parity.
+-r ../model/requirements.txt
+pytest>=8.0,<10.0
+httpx>=0.27,<1.0

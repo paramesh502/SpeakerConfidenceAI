@@ -40,7 +40,7 @@ Then open <http://localhost:8000/docs> for the interactive Swagger UI.
   "level": "Low",
   "rule_score": 0.28,
   "ml_score":   0.36,
-  "best_model": "Gradient Boosting (TF-IDF)",
+  "best_model": "Logistic Regression",
   "explanation": "…",
   "probabilities": {"1":0.12,"2":0.31,"3":0.34,"4":0.16,"5":0.07},
   "markers": {
