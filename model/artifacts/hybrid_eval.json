@@ -1,0 +1,50 @@
+{
+  "model": "Logistic Regression",
+  "protocol": "out-of-fold ML scores, 5-fold StratifiedGroupKFold by speaker",
+  "level_majority_baseline_accuracy": 0.4628219078708741,
+  "lexicon_coverage": 0.2216177003989844,
+  "variants": {
+    "lexicon only": {
+      "ml_weight": 0.0,
+      "spearman": -0.07764056589020751,
+      "level_accuracy": 0.32752992383025026,
+      "level_macro_f1": 0.20660544913061196
+    },
+    "0.25 ML + 0.75 lexicon": {
+      "ml_weight": 0.25,
+      "spearman": 0.1351585968392766,
+      "level_accuracy": 0.3228146536089953,
+      "level_macro_f1": 0.1951922662687203
+    },
+    "0.45 ML + 0.55 lexicon": {
+      "ml_weight": 0.45,
+      "spearman": 0.19352595941247783,
+      "level_accuracy": 0.33297062023939067,
+      "level_macro_f1": 0.2057675059260683
+    },
+    "0.55 ML + 0.45 lexicon": {
+      "ml_weight": 0.55,
+      "spearman": 0.21959308944604927,
+      "level_accuracy": 0.3442147261516141,
+      "level_macro_f1": 0.22120288312348177
+    },
+    "0.65 ML + 0.35 lexicon": {
+      "ml_weight": 0.65,
+      "spearman": 0.23778480412028294,
+      "level_accuracy": 0.35473340587595215,
+      "level_macro_f1": 0.23499610905146318
+    },
+    "0.75 ML + 0.25 lexicon": {
+      "ml_weight": 0.75,
+      "spearman": 0.25238912415088227,
+      "level_accuracy": 0.36235038084874865,
+      "level_macro_f1": 0.24758608670837443
+    },
+    "ML only": {
+      "ml_weight": 1.0,
+      "spearman": 0.27055448594178205,
+      "level_accuracy": 0.41131664853101196,
+      "level_macro_f1": 0.3123981663530508
+    }
+  }
+}
