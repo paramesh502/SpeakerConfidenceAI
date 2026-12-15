@@ -87,7 +87,7 @@ export default function Hero() {
               <span className="w-2.5 h-2.5 rounded-full bg-[#febc2e]" />
               <span className="w-2.5 h-2.5 rounded-full bg-[#28c840]" />
               <span className="ml-3 text-[11px] text-apple-gray">
-                speakerconfidence.ai
+                Speaker Confidence AI
               </span>
             </div>
             <p className="text-[15px] leading-relaxed">
