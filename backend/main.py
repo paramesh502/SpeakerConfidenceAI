@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from scorer import available_lexicon, model_info, score_text
 
@@ -44,6 +44,14 @@ app.add_middleware(
 class PredictRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=10000,
                       description="Raw text whose speaker confidence is to be assessed.")
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        # Whitespace-only input used to return HTTP 200 with an "error" field.
+        if not v.strip():
+            raise ValueError("text must contain at least one non-space character")
+        return v
 
 
 # --------------------------------------------------------------------
