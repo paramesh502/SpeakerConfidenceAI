@@ -13,5 +13,5 @@
     "4": "High",
     "5": "Very High"
   },
-  "best_model": "Gradient Boosting"
+  "best_model": "Logistic Regression"
 }
