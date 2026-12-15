@@ -14,11 +14,16 @@ import {
 
 import { chartTheme, useIsDark } from "../lib/useTheme";
 
-// Snapshot of the best-per-embedding rows from Lab 7 experiments
+// From model/artifacts/metrics.json (python model/train.py): mean over
+// 5-fold cross-validation grouped by speaker. Regenerate after retraining.
 const RESULTS = [
-  { combo: "TF-IDF · Gradient Boosting", acc: 41.35, f1: 37.72 },
-  { combo: "BERT · Gradient Boosting", acc: 41.52, f1: 38.48 },
-  { combo: "RoBERTa · Gradient Boosting", acc: 42.34, f1: 39.50 },
+  { combo: "Baseline", acc: 31.2, f1: 9.5 },
+  { combo: "Logistic Reg.", acc: 31.7, f1: 28.4 },
+  { combo: "Linear SVM", acc: 32.1, f1: 28.4 },
+  { combo: "Random Forest", acc: 32.6, f1: 26.7 },
+  { combo: "Grad. Boosting", acc: 31.1, f1: 23.8 },
+  { combo: "Stacking", acc: 35.7, f1: 23.5 },
+  { combo: "Naive Bayes", acc: 31.9, f1: 18.0 },
 ];
 
 export default function Science() {
@@ -37,13 +42,15 @@ export default function Science() {
             Science
           </p>
           <h2 className="mt-2 font-display text-4xl md:text-5xl font-semibold tracking-tight">
-            30 experiments. One best pipeline.
+            Measured on speakers the model never saw.
           </h2>
           <p className="mt-4 text-apple-gray max-w-2xl mx-auto">
-            We trained and evaluated 10 classifiers against 3 embedding
-            families (TF-IDF, BERT-base, RoBERTa-base). The numbers below are
-            weighted metrics on a 20% stratified test split of the
-            Conf_Text_Labels corpus (3,033 samples over 5 classes).
+            Six TF-IDF classifiers and a majority-class baseline, scored with
+            5-fold cross-validation grouped by speaker, so no speaker appears in
+            both training and test data. Accuracy and macro-F1 over five
+            confidence levels (2,757 utterances, 115 speakers).
+            Predicting confidence from words alone is hard: the best model is
+            well above the baseline on macro-F1 but only slightly on accuracy.
           </p>
         </div>
 
@@ -85,20 +92,20 @@ export default function Science() {
                 />
                 <Bar dataKey="acc" name="Accuracy %" radius={[8, 8, 0, 0]}>
                   {RESULTS.map((_, i) => (
-                    <Cell key={i} fill={accPalette[i]} />
+                    <Cell key={i} fill={accPalette[i % accPalette.length]} />
                   ))}
                 </Bar>
-                <Bar dataKey="f1" name="F1 %" radius={[8, 8, 0, 0]} fill={t.f1Bar} />
+                <Bar dataKey="f1" name="Macro-F1 %" radius={[8, 8, 0, 0]} fill={t.f1Bar} />
               </BarChart>
             </ResponsiveContainer>
           </div>
           <div className="mt-6 grid sm:grid-cols-3 gap-4 text-[13px]">
-            <Stat label="Samples" value="3,806" />
+            <Stat label="Utterances" value="2,757 (115 speakers)" />
             <Stat label="Classes" value="5 (Very Low – Very High)" />
-            <Stat label="Best model" value="RoBERTa + Gradient Boosting" />
-            <Stat label="Best F1" value="0.395" />
-            <Stat label="Best Accuracy" value="0.4234" />
-            <Stat label="Hybrid gain" value="+4.6 pp over ML alone" />
+            <Stat label="Deployed model" value="TF-IDF + Logistic Regression" />
+            <Stat label="Macro-F1" value="0.284 ± 0.019" />
+            <Stat label="Accuracy" value="0.317 ± 0.018" />
+            <Stat label="Baseline macro-F1" value="0.095" />
           </div>
         </motion.div>
       </div>
