@@ -12,17 +12,17 @@ const STEPS = [
   {
     icon: Brain,
     title: "2. Hybrid model",
-    body: "A Gradient-Boosting / Random-Forest / Stacking ensemble trained on 3,806 human-labelled utterances produces a per-class distribution over five confidence levels.",
+    body: "A Logistic Regression classifier trained on 2,757 human-labelled utterances from 115 speakers produces a probability for each of five confidence levels.",
   },
   {
     icon: Layers,
     title: "3. Lexical overlay",
-    body: "A curated lexicon of 60+ hedges and boosters scores the same text. Negation-aware, phrase-level matching — 'I think' and 'not sure' count twice.",
+    body: "A curated lexicon of hedges and boosters scores the same text with phrase-level matching, so 'not sure' counts as a hedge rather than the booster 'sure'.",
   },
   {
     icon: Zap,
     title: "4. Hybrid score",
-    body: "Final = 0.55 · ML + 0.45 · Rule, squashed to a 0–100 scale and labelled Low · Medium · High. This fusion beat either signal alone in offline tests.",
+    body: "Final = 0.55 · ML + 0.45 · Rule on a 0–100 scale, labelled Low · Medium · High. The highlighted hedges and boosters explain the score word by word.",
   },
 ];
 

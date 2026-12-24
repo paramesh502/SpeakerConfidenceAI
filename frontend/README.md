@@ -1,6 +1,6 @@
 # Frontend — Speaker Confidence AI
 
-Next.js 14 (App Router) + Tailwind + Framer Motion + Recharts.
+Next.js 15 (App Router) + Tailwind + Framer Motion + Recharts.
 
 ## Run
 
